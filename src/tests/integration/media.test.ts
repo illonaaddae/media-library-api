@@ -8,6 +8,7 @@ import mongoose from 'mongoose';
 import app from '../../app';
 import Media from '../../models/Media';
 import config from '../../config/env';
+import { UPLOAD_RATE_LIMIT } from '../../middlewares/rateLimit';
 
 const JPEG = path.join(__dirname, '../fixtures/pixel.jpg');
 const TXT = path.join(__dirname, '../fixtures/note.txt');
@@ -242,5 +243,23 @@ describe('unknown route', () => {
     expect(res.status).toBe(404);
     expect(res.body.status).toBe('error');
     expect(res.body.message).toMatch(/not found/i);
+  });
+});
+
+// Keep last: it exhausts the upload limiter for the rest of this file.
+describe('upload rate limiting', () => {
+  it('429 with the error envelope once a client exceeds the upload limit', async () => {
+    // Earlier uploads in this file already count, so send until rejected; the
+    // limiter must kick in within one window's allowance.
+    let res = await request(app).post('/media');
+    for (let i = 0; i < UPLOAD_RATE_LIMIT.limit && res.status !== 429; i += 1) {
+      res = await request(app).post('/media/bulk');
+    }
+
+    expect(res.status).toBe(429);
+    expect(res.body).toEqual({
+      status: 'error',
+      message: 'Too many upload requests, please try again later',
+    });
   });
 });

@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { uploadSingle, uploadArray } from '../middlewares/upload';
 import validate from '../middlewares/validate';
+import { uploadRateLimit } from '../middlewares/rateLimit';
 import {
   createMediaSchema,
   updateMediaSchema,
@@ -17,14 +18,14 @@ router
   .route('/')
   // Multer runs BEFORE validation: multipart fields don't exist on req.body
   // until Multer parses the multipart/form-data body.
-  .post(uploadSingle, validate(createMediaSchema), controller.createMedia)
+  .post(uploadRateLimit, uploadSingle, validate(createMediaSchema), controller.createMedia)
   .get(validate(mediaQuerySchema, 'query'), controller.listMedia);
 
 // Bulk upload: up to 5 files sharing one metadata set. Multer runs BEFORE
 // validation — multipart fields aren't on req.body until Multer parses them.
 router
   .route('/bulk')
-  .post(uploadArray, validate(createMediaSchema), controller.createBulkMedia);
+  .post(uploadRateLimit, uploadArray, validate(createMediaSchema), controller.createBulkMedia);
 
 router
   .route('/:id')
