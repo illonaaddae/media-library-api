@@ -263,6 +263,7 @@ describe('authentication', () => {
 
     expect(res.status).toBe(401);
     expect(res.body.status).toBe('error');
+    expect(res.headers['www-authenticate']).toBe('Bearer');
   });
 
   it.each(protectedRequests)('401 for %s with a token signed by another secret', async (_name, send) => {

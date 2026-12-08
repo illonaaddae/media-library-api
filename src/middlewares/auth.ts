@@ -8,7 +8,8 @@ import AppError from '../utils/AppError';
 
 const BEARER_PATTERN = /^Bearer\s+(\S+)$/i;
 
-export const requireAuth: RequestHandler = (req, _res, next) => {
+export const requireAuth: RequestHandler = (req, res, next) => {
+  res.setHeader('WWW-Authenticate', 'Bearer');
   const match = BEARER_PATTERN.exec(req.headers.authorization ?? '');
   if (!match) return next(new AppError(401, 'Authentication required'));
   if (!config.jwtSecret) return next(new AppError(401, 'Authentication is not configured'));
