@@ -2,6 +2,10 @@
 // Starts an in-memory MongoDB so tests never touch dev data, cleans every
 // collection between tests, and tears the server down at the end. Registered
 // via jest.config.js `setupFilesAfterEnv`.
+
+// Protected routes need a signing secret; provide one when the env has none.
+process.env.JWT_SECRET ||= 'test-jwt-secret';
+
 import mongoose from 'mongoose';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 
