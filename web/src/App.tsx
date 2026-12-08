@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { api } from './api';
+import { api, getToken, setToken } from './api';
 import { CATEGORIES, type Media, type Pagination } from './types';
 import HealthBadge from './components/HealthBadge';
 import UploadForm from './components/UploadForm';
@@ -38,6 +38,14 @@ export default function App() {
     const next = effectiveTheme === 'dark' ? 'light' : 'dark';
     setTheme(next);
     localStorage.setItem('theme', next);
+  };
+
+  const [hasToken, setHasToken] = useState(() => getToken() !== '');
+  const editToken = () => {
+    const next = window.prompt('API token for uploads, edits and deletes (leave empty to clear):', getToken());
+    if (next === null) return;
+    setToken(next.trim());
+    setHasToken(next.trim() !== '');
   };
 
   const notify = useCallback((message: string, type: 'ok' | 'err' = 'ok') => {
@@ -88,6 +96,9 @@ export default function App() {
         <span className="logo">🎬</span>
         <h1>Media Library</h1>
         <HealthBadge />
+        <button className="theme-toggle" onClick={editToken} title="Set API token" aria-label="Set API token">
+          {hasToken ? '🔓' : '🔒'}
+        </button>
         <button
           className="theme-toggle"
           onClick={toggleTheme}
