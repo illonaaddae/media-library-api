@@ -28,6 +28,8 @@ function ascii(buf: Buffer, start: number, end: number): string {
   return buf.length >= end ? buf.toString('latin1', start, end) : '';
 }
 
+const QUICKTIME_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip', 'pnot']);
+
 // Return the MIME type the bytes identify, or null when they match none of the
 // allowed types.
 export function detectMimeType(buf: Buffer): string | null {
@@ -35,7 +37,7 @@ export function detectMimeType(buf: Buffer): string | null {
   if (startsWith(buf, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'image/png';
   if (ascii(buf, 0, 6) === 'GIF87a' || ascii(buf, 0, 6) === 'GIF89a') return 'image/gif';
   if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'WEBP') return 'image/webp';
-  if (ascii(buf, 0, 4) === 'RIFF' && ascii(buf, 8, 12) === 'WAVE') return 'audio/wav';
+  if (['RIFF', 'RF64'].includes(ascii(buf, 0, 4)) && ascii(buf, 8, 12) === 'WAVE') return 'audio/wav';
   if (ascii(buf, 0, 5) === '%PDF-') return 'application/pdf';
   if (startsWith(buf, [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1])) return 'application/msword';
   if (startsWith(buf, [0x50, 0x4b, 0x03, 0x04])) {
@@ -44,6 +46,8 @@ export function detectMimeType(buf: Buffer): string | null {
   if (ascii(buf, 4, 8) === 'ftyp') {
     return ascii(buf, 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
   }
+  // Legacy QuickTime files may start with another top-level atom instead of ftyp.
+  if (QUICKTIME_ATOMS.has(ascii(buf, 4, 8))) return 'video/quicktime';
   if (startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3])) return 'video/webm';
   if (ascii(buf, 0, 4) === 'OggS') return 'audio/ogg';
   if (ascii(buf, 0, 3) === 'ID3') return 'audio/mpeg';
