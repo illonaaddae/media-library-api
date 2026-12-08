@@ -11,6 +11,13 @@ import config from '../../config/env';
 
 const JPEG = path.join(__dirname, '../fixtures/pixel.jpg');
 const TXT = path.join(__dirname, '../fixtures/note.txt');
+// Minimal ISO-BMFF header: a real mp4 starts with an `ftyp` box.
+const MP4 = Buffer.concat([
+  Buffer.from([0x00, 0x00, 0x00, 0x18]),
+  Buffer.from('ftypisom', 'latin1'),
+  Buffer.alloc(12),
+]);
+const HTML = Buffer.from('<html><script>alert(document.domain)</script></html>');
 
 // Seed a media record directly (bypassing upload) with all required fields.
 async function seedMedia(overrides: Record<string, unknown> = {}) {
@@ -77,7 +84,7 @@ describe('POST /media', () => {
       .post('/media')
       .field('title', 'Demo clip')
       .field('category', 'video')
-      .attach('file', JPEG, { filename: 'clip.mp4', contentType: 'video/mp4' });
+      .attach('file', MP4, { filename: 'clip.mp4', contentType: 'video/mp4' });
 
     expect(res.status).toBe(201);
     expect(res.body.status).toBe('success');
@@ -85,6 +92,81 @@ describe('POST /media', () => {
     expect(res.body.data.mimeType).toBe('video/mp4');
     // No thumbnail is generated for non-image types.
     expect(res.body.data.thumbnailPath).toBeNull();
+  });
+});
+
+describe('POST /media file type verification', () => {
+  it('400 when HTML is labelled image/png', async () => {
+    const res = await request(app)
+      .post('/media')
+      .field('title', 'Not an image')
+      .field('category', 'image')
+      .attach('file', HTML, { filename: 'evil.html', contentType: 'image/png' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/unsupported file type/i);
+  });
+
+  it('400 when the bytes disagree with the claimed type', async () => {
+    const res = await request(app)
+      .post('/media')
+      .field('title', 'Mislabelled')
+      .field('category', 'document')
+      .attach('file', JPEG, { filename: 'doc.pdf', contentType: 'application/pdf' });
+
+    expect(res.status).toBe(400);
+  });
+
+  it('400 on bulk upload when any file fails verification, storing none', async () => {
+    const before = await Media.countDocuments();
+    const res = await request(app)
+      .post('/media/bulk')
+      .field('title', 'Batch')
+      .field('category', 'image')
+      .attach('files', JPEG)
+      .attach('files', HTML, { filename: 'evil.html', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(400);
+    expect(await Media.countDocuments()).toBe(before);
+  });
+
+  it('stores the file with an extension from the verified type, not the client name', async () => {
+    const res = await request(app)
+      .post('/media')
+      .field('title', 'Renamed')
+      .field('category', 'image')
+      .attach('file', JPEG, { filename: 'photo.html', contentType: 'image/jpeg' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.data.filePath).toMatch(/-photo\.jpg$/);
+    expect(res.body.data.filePath).not.toMatch(/\.html/);
+  });
+});
+
+describe('GET /uploads', () => {
+  it('serves images inline with nosniff', async () => {
+    const upload = await request(app)
+      .post('/media')
+      .field('title', 'Inline')
+      .field('category', 'image')
+      .attach('file', JPEG);
+
+    const res = await request(app).get(upload.body.data.filePath);
+
+    expect(res.status).toBe(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-disposition']).toBeUndefined();
+  });
+
+  it('serves non-image files as attachments with nosniff', async () => {
+    fs.mkdirSync(config.uploadDir, { recursive: true });
+    fs.writeFileSync(path.join(config.uploadDir, 'legacy.html'), HTML);
+
+    const res = await request(app).get('/uploads/legacy.html');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-disposition']).toBe('attachment');
   });
 });
 
