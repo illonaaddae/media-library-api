@@ -32,15 +32,33 @@ interface StoredFileMeta {
 
 const THUMBNAIL_WIDTH = 200;
 
+// Upper bound on decoded pixels (width x height) for thumbnail generation. A
+// small, highly compressed upload can declare enormous dimensions (a
+// decompression bomb); sharp's default cap (~268M px) still allows ~1GB of
+// memory per decode. 40M px comfortably covers real photos (e.g. 8000x5000).
+export const MAX_THUMBNAIL_INPUT_PIXELS = 40_000_000;
+
 // Generate and store a 200px-wide thumbnail for image uploads only. A failure
 // here must never fail the upload — log and fall back to a null thumbnail.
-// Returns the stored thumbnail reference, or null for non-images / on error.
+// Returns the stored thumbnail reference, or null for non-images / oversized
+// images / on error.
 async function generateThumbnail(fileInfo: FileInfo): Promise<string | null> {
   if (!fileInfo.mimeType || !fileInfo.mimeType.startsWith('image/')) {
     return null; // PDFs, video, audio, and other non-images get no thumbnail
   }
   try {
-    const thumb = await sharp(fileInfo.buffer).resize({ width: THUMBNAIL_WIDTH }).toBuffer();
+    const image = sharp(fileInfo.buffer, { limitInputPixels: MAX_THUMBNAIL_INPUT_PIXELS });
+    // metadata() only parses the header, so declared dimensions are checked
+    // before any pixel data is decoded.
+    const { width, height } = await image.metadata();
+    if (!width || !height || width * height > MAX_THUMBNAIL_INPUT_PIXELS) {
+      logger.warn(
+        { width, height },
+        `Skipping thumbnail for "${fileInfo.originalName}": image dimensions exceed the pixel limit`
+      );
+      return null;
+    }
+    const thumb = await image.resize({ width: THUMBNAIL_WIDTH }).toBuffer();
     return await saveFile(thumb, fileInfo.originalName, fileInfo.mimeType, 'thumbnails');
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
@@ -84,7 +102,8 @@ async function createMedia(
 }
 
 // Bulk create: shared metadata applies to every file. Files are stored (bytes +
-// thumbnails) concurrently, then all records are inserted at once.
+// thumbnails) one at a time so at most one image is decoded per request, then
+// all records are inserted at once.
 async function createManyMedia(
   filesInfo: FileInfo[],
   metadata: CreateMediaInput
@@ -92,7 +111,10 @@ async function createManyMedia(
   if (!filesInfo || filesInfo.length === 0) {
     throw new AppError(400, 'At least one file is required');
   }
-  const stored = await Promise.all(filesInfo.map(storeFile));
+  const stored: StoredFileMeta[] = [];
+  for (const fileInfo of filesInfo) {
+    stored.push(await storeFile(fileInfo));
+  }
   const docs: Partial<IMedia>[] = stored.map((meta) => ({ ...metadata, ...meta }));
   return mediaRepository.insertMany(docs);
 }

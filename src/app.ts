@@ -12,6 +12,10 @@ import errorHandler from "./middlewares/errorHandler";
 
 const app = express();
 
+// On Vercel requests arrive through one proxy hop; trust it so req.ip is the
+// client address (used by the upload rate limiter), not the proxy's.
+if (config.isVercel) app.set("trust proxy", 1);
+
 // Structured request logging (info) with sensitive headers redacted by logger.
 app.use(pinoHttp({ logger }));
 
