@@ -30,6 +30,22 @@ function ascii(buf: Buffer, start: number, end: number): string {
 
 const QUICKTIME_ATOMS = new Set(['moov', 'mdat', 'wide', 'free', 'skip', 'pnot']);
 
+// Walk the leading top-level boxes for an ftyp box, which may follow padding
+// (free/skip/wide). Its brand tells MP4 from QuickTime; legacy QuickTime files
+// have no ftyp at all.
+function detectIsoBmff(buf: Buffer): string {
+  let offset = 0;
+  for (let i = 0; i < 8 && offset + 12 <= buf.length; i++) {
+    if (ascii(buf, offset + 4, offset + 8) === 'ftyp') {
+      return ascii(buf, offset + 8, offset + 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+    }
+    const size = buf.readUInt32BE(offset);
+    if (size < 8) break;
+    offset += size;
+  }
+  return 'video/quicktime';
+}
+
 // Return the MIME type the bytes identify, or null when they match none of the
 // allowed types.
 export function detectMimeType(buf: Buffer): string | null {
@@ -43,11 +59,9 @@ export function detectMimeType(buf: Buffer): string | null {
   if (startsWith(buf, [0x50, 0x4b, 0x03, 0x04])) {
     return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
   }
-  if (ascii(buf, 4, 8) === 'ftyp') {
-    return ascii(buf, 8, 12) === 'qt  ' ? 'video/quicktime' : 'video/mp4';
+  if (ascii(buf, 4, 8) === 'ftyp' || QUICKTIME_ATOMS.has(ascii(buf, 4, 8))) {
+    return detectIsoBmff(buf);
   }
-  // Legacy QuickTime files may start with another top-level atom instead of ftyp.
-  if (QUICKTIME_ATOMS.has(ascii(buf, 4, 8))) return 'video/quicktime';
   if (startsWith(buf, [0x1a, 0x45, 0xdf, 0xa3])) return 'video/webm';
   if (ascii(buf, 0, 4) === 'OggS') return 'audio/ogg';
   if (ascii(buf, 0, 3) === 'ID3') return 'audio/mpeg';

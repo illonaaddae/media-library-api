@@ -18,6 +18,8 @@ describe('detectMimeType', () => {
     ['video/mp4', s('\0\0\0\x18ftypisom')],
     ['video/quicktime', s('\0\0\0\x14ftypqt  ')],
     ['video/quicktime', s('\0\0\0\x08wide')],
+    ['video/mp4', s('\0\0\0\x08free\0\0\0\x18ftypisom')],
+    ['video/quicktime', s('\0\0\0\x08wide\0\0\0\x14ftypqt  ')],
     ['video/quicktime', s('\0\0\x01\x00moov')],
     ['video/webm', b(0x1a, 0x45, 0xdf, 0xa3)],
     ['audio/ogg', s('OggS')],
