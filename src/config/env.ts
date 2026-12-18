@@ -15,9 +15,9 @@ const envSchema = zod.object({
   NODE_ENV: zod.enum(['development', 'test', 'production']).default('development'),
   PORT: zod.coerce.number().int().positive().default(3000),
   DATABASE_URL: zod.string().min(1, 'DATABASE_URL is required'),
-  // Reserved for the future auth extension; the API has no auth yet. Optional
-  // until then, but present in .env.example. A blank value (template files
-  // leave it empty) is treated as "not set" rather than a hard error.
+  // Signs/verifies the bearer tokens required by write routes. Optional so
+  // read-only setups still boot, but when unset every protected route fails
+  // closed with 401. A blank value is treated as "not set".
   JWT_SECRET: zod.preprocess(
     (value) => (value === '' ? undefined : value),
     zod.string().min(1).optional()

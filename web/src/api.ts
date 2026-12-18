@@ -22,6 +22,18 @@ async function unwrap<T>(res: Response): Promise<T> {
   return json.data as T;
 }
 
+// API token for write routes (uploads, edits, deletes), kept in localStorage.
+const TOKEN_KEY = 'apiToken';
+export const getToken = (): string => localStorage.getItem(TOKEN_KEY) ?? '';
+export function setToken(token: string): void {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+function authHeaders(): Record<string, string> {
+  const token = getToken();
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 export interface ListParams {
   page: number;
   limit: number;
@@ -51,21 +63,21 @@ export const api = {
   },
 
   async upload(form: FormData): Promise<Media> {
-    return unwrap<Media>(await fetch('/media', { method: 'POST', body: form }));
+    return unwrap<Media>(await fetch('/media', { method: 'POST', headers: authHeaders(), body: form }));
   },
 
   async update(id: string, body: UpdateBody): Promise<Media> {
     return unwrap<Media>(
       await fetch(`/media/${id}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify(body),
       })
     );
   },
 
   async remove(id: string): Promise<void> {
-    await unwrap<{ deleted: string }>(await fetch(`/media/${id}`, { method: 'DELETE' }));
+    await unwrap<{ deleted: string }>(await fetch(`/media/${id}`, { method: 'DELETE', headers: authHeaders() }));
   },
 
   async health(): Promise<{ status: string; uptime: number }> {

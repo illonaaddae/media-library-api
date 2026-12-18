@@ -5,6 +5,10 @@
     "description": "Media Library API endpoints. Run top-to-bottom: POST /media stores the created id in {{MEDIA_ID}} so the GET/PUT/DELETE-by-id requests chain off it. All URLs use {{BASE_URL}}.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{ "key": "token", "value": "{{TOKEN}}", "type": "string" }]
+  },
   "item": [
     {
       "name": "GET /health",
