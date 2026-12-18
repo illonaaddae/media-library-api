@@ -8,6 +8,7 @@ import mediaRepository from '../repositories/mediaRepository';
 import AppError from '../utils/AppError';
 import logger from '../config/logger';
 import { saveFile, deleteFile } from './storage';
+import { detectMimeType, isClaimCompatible } from '../utils/fileType';
 import { IMedia, MediaDocument } from '../models/Media';
 import { CreateMediaInput, UpdateMediaInput, MediaQuery } from '../schemas/mediaSchemas';
 
@@ -37,6 +38,20 @@ const THUMBNAIL_WIDTH = 200;
 // decompression bomb); sharp's default cap (~268M px) still allows ~1GB of
 // memory per decode. 40M px comfortably covers real photos (e.g. 8000x5000).
 export const MAX_THUMBNAIL_INPUT_PIXELS = 40_000_000;
+
+// Verify the file's real type from its magic bytes. The client-supplied MIME
+// type is only a claim: reject (400) bytes that match no allowed type or that
+// disagree with the claim. Returns the file info with the verified MIME type.
+function verifyFileType(fileInfo: FileInfo): FileInfo {
+  const detected = detectMimeType(fileInfo.buffer);
+  if (!detected || !isClaimCompatible(fileInfo.mimeType, detected)) {
+    throw new AppError(
+      400,
+      `Unsupported file type: content of "${fileInfo.originalName}" does not match ${fileInfo.mimeType}`
+    );
+  }
+  return { ...fileInfo, mimeType: detected };
+}
 
 // Generate and store a 200px-wide thumbnail for image uploads only. A failure
 // here must never fail the upload — log and fall back to a null thumbnail.
@@ -92,7 +107,7 @@ async function createMedia(
   if (!fileInfo) {
     throw new AppError(400, 'File is required');
   }
-  const stored = await storeFile(fileInfo);
+  const stored = await storeFile(verifyFileType(fileInfo));
   const media = await mediaRepository.create({ ...metadata, ...stored });
   logger.info(
     { filename: fileInfo.originalName, size: fileInfo.fileSize },
@@ -111,8 +126,10 @@ async function createManyMedia(
   if (!filesInfo || filesInfo.length === 0) {
     throw new AppError(400, 'At least one file is required');
   }
+  // Verify every file before storing any, so one bad file stores nothing.
+  const verified = filesInfo.map(verifyFileType);
   const stored: StoredFileMeta[] = [];
-  for (const fileInfo of filesInfo) {
+  for (const fileInfo of verified) {
     stored.push(await storeFile(fileInfo));
   }
   const docs: Partial<IMedia>[] = stored.map((meta) => ({ ...metadata, ...meta }));

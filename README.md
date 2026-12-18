@@ -39,7 +39,7 @@ failure, uses one consistent JSON envelope.
    | `NODE_ENV`         | `development` \| `test` \| `production`              | `development`                              |
    | `PORT`             | HTTP port the server listens on                     | `3000`                                      |
    | `DATABASE_URL`     | MongoDB connection string                           | `mongodb://127.0.0.1:27017/media_library`   |
-   | `JWT_SECRET`       | Reserved for the future auth extension (optional)   | `<long random string>`                      |
+   | `JWT_SECRET`       | Signs API bearer tokens; required for write routes  | `<long random string>`                      |
    | `MAX_FILE_SIZE_MB` | Max upload size in **megabytes** (bytes in config)  | `5`                                         |
    | `UPLOAD_DIR`       | Directory Multer writes uploads into                | `uploads`                                   |
    | `LOG_LEVEL`        | `debug` \| `info` \| `warn` \| `error`                | `info`                                      |
@@ -88,7 +88,7 @@ local/dev entry only.
    |--------------------|----------------------------------------------------|
    | `NODE_ENV`         | `production`                                        |
    | `DATABASE_URL`     | your Atlas `mongodb+srv://...` string               |
-   | `JWT_SECRET`       | a long random string (reserved for future auth)     |
+   | `JWT_SECRET`       | a long random string (signs API bearer tokens)      |
    | `MAX_FILE_SIZE_MB` | `50`                                                |
    | `UPLOAD_DIR`       | `/tmp/uploads`                                      |
    | `LOG_LEVEL`        | `info`                                              |
@@ -203,6 +203,23 @@ Base path: `/media`
 | DELETE | `/media/:id`        | Hard delete record + file (or `?soft=true`)     |
 | POST   | `/media/:id/restore`| Restore a soft-deleted item                     |
 
+### Authentication
+
+Reads (`GET /media`, `GET /media/:id`) are public. Every write (`POST /media`,
+`POST /media/bulk`, `PUT`/`PATCH`/`DELETE /media/:id`), `POST /media/:id/restore`,
+and `GET /media?includeDeleted=true` require a bearer token, an HS256 JWT signed
+with `JWT_SECRET`. Missing, invalid, or expired tokens get `401`. If
+`JWT_SECRET` is unset, protected routes always return `401`.
+
+Mint a token (subject and optional expiry, default `30d`):
+
+```bash
+npm run token -- alice 30d
+curl -X DELETE http://localhost:3000/media/<id> -H "Authorization: Bearer <token>"
+```
+
+In the web UI, click the lock button in the header and paste the token.
+
 ### Response envelope
 
 Success:
@@ -228,6 +245,7 @@ not exist on `req.body` until Multer has parsed them.
 
 ```bash
 curl -X POST http://localhost:3000/media \
+  -H "Authorization: Bearer <token>" \
   -F "file=@sunset.png" \
   -F "title=Sunset over the bay" \
   -F "category=image" \
@@ -262,6 +280,7 @@ A request missing the required `title`:
 
 ```bash
 curl -X POST http://localhost:3000/media \
+  -H "Authorization: Bearer <token>" \
   -F "file=@sunset.png" \
   -F "category=image"
 ```

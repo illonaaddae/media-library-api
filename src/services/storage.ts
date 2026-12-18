@@ -11,6 +11,7 @@ import crypto from 'crypto';
 import { put, del } from '@vercel/blob';
 import config from '../config/env';
 import logger from '../config/logger';
+import { MIME_EXTENSIONS } from '../utils/fileType';
 
 // Use Vercel Blob when a store is linked to the project. Vercel injects either a
 // classic read/write token (BLOB_READ_WRITE_TOKEN) or, with OIDC auth, a store
@@ -19,22 +20,25 @@ import logger from '../config/logger';
 // locally, so dev/tests fall back to disk.
 const useBlob = !!(process.env.BLOB_READ_WRITE_TOKEN || process.env.BLOB_STORE_ID);
 
-// Collapse a client-supplied name to a safe basename fragment.
+// Collapse a client-supplied name to a safe basename fragment with no
+// extension; the stored extension comes from the verified MIME type instead.
 function sanitize(original: string): string {
-  const base = path.basename(original || 'file');
-  return base.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100) || 'file';
+  const base = path.basename(original || 'file', path.extname(original || ''));
+  return base.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 100) || 'file';
 }
 
 // Persist a buffer and return a servable reference. `subdir` groups files
 // (e.g. 'thumbnails'); the reference is a Blob URL in production, a /uploads
-// path in disk mode.
+// path in disk mode. `mimeType` must be the type verified from the file's
+// bytes; it picks the stored extension, so a client name never does.
 export async function saveFile(
   buffer: Buffer,
   originalName: string,
   mimeType: string,
   subdir = ''
 ): Promise<string> {
-  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${sanitize(originalName)}`;
+  const ext = MIME_EXTENSIONS[mimeType] ?? '.bin';
+  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}-${sanitize(originalName)}${ext}`;
   const key = subdir ? `${subdir}/${filename}` : filename;
 
   if (useBlob) {

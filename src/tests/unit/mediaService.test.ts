@@ -140,10 +140,10 @@ describe('mediaService thumbnail generation', () => {
       return `/uploads/${name}`;
     });
     const files = ['a.pdf', 'b.pdf', 'c.pdf'].map((name) => ({
-      buffer: Buffer.from('x'),
+      buffer: Buffer.from('%PDF-1.4\n'), // real PDF magic bytes pass type checks
       originalName: name,
       mimeType: 'application/pdf',
-      fileSize: 1,
+      fileSize: 9,
     }));
 
     const out = await mediaService.createManyMedia(files, metadata);

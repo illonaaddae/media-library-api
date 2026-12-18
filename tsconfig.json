@@ -15,6 +15,6 @@
     "declaration": false,
     "skipLibCheck": true
   },
-  "include": ["src/**/*.ts", "server.ts", "api/**/*.ts"],
+  "include": ["src/**/*.ts", "server.ts", "api/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["node_modules", "dist"]
 }
