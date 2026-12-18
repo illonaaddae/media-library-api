@@ -1,6 +1,7 @@
 // app.ts — builds and configures the Express application. No DB connection or
 // server.listen here; server.ts owns process lifecycle. The React frontend
 // (web/) is served separately: by Vite in dev and by Vercel's CDN in prod.
+import path from "path";
 import express from "express";
 import pinoHttp from "pino-http";
 import config from "./config/env";
@@ -21,7 +22,21 @@ app.use(express.json());
 
 // Serve uploaded files + thumbnails so the UI can render them. On Vercel these
 // live in the ephemeral /tmp and won't persist — the UI falls back to an icon.
-app.use("/uploads", express.static(config.uploadDir));
+// nosniff stops browsers from guessing a type, and anything that is not one of
+// the allowed image types is served as a download so it never renders on this
+// origin.
+const INLINE_EXTENSIONS = new Set([".jpg", ".jpeg", ".png", ".webp", ".gif"]);
+app.use(
+  "/uploads",
+  express.static(config.uploadDir, {
+    setHeaders: (res, filePath) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (!INLINE_EXTENSIONS.has(path.extname(filePath).toLowerCase())) {
+        res.setHeader("Content-Disposition", "attachment");
+      }
+    },
+  }),
+);
 
 // Health check — no DB dependency.
 app.use("/health", healthRoute);
