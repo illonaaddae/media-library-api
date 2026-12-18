@@ -60,6 +60,7 @@ const config = Object.freeze({
   // (services/mediaService.ts) derive their paths from this single value.
   uploadDir: parsed.data.VERCEL ? '/tmp/uploads' : parsed.data.UPLOAD_DIR,
   logLevel: parsed.data.LOG_LEVEL,
+  isVercel: !!parsed.data.VERCEL,
   isProduction: parsed.data.NODE_ENV === 'production',
 });
 
