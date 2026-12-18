@@ -108,6 +108,7 @@ describe('POST /media file type verification', () => {
   it('400 when HTML is labelled image/png', async () => {
     const res = await request(app)
       .post('/media')
+      .set(AUTH)
       .field('title', 'Not an image')
       .field('category', 'image')
       .attach('file', HTML, { filename: 'evil.html', contentType: 'image/png' });
@@ -119,6 +120,7 @@ describe('POST /media file type verification', () => {
   it('400 when the bytes disagree with the claimed type', async () => {
     const res = await request(app)
       .post('/media')
+      .set(AUTH)
       .field('title', 'Mislabelled')
       .field('category', 'document')
       .attach('file', JPEG, { filename: 'doc.pdf', contentType: 'application/pdf' });
@@ -130,6 +132,7 @@ describe('POST /media file type verification', () => {
     const before = await Media.countDocuments();
     const res = await request(app)
       .post('/media/bulk')
+      .set(AUTH)
       .field('title', 'Batch')
       .field('category', 'image')
       .attach('files', JPEG)
@@ -142,6 +145,7 @@ describe('POST /media file type verification', () => {
   it('stores the file with an extension from the verified type, not the client name', async () => {
     const res = await request(app)
       .post('/media')
+      .set(AUTH)
       .field('title', 'Renamed')
       .field('category', 'image')
       .attach('file', JPEG, { filename: 'photo.html', contentType: 'image/jpeg' });
@@ -156,6 +160,7 @@ describe('GET /uploads', () => {
   it('serves images inline with nosniff', async () => {
     const upload = await request(app)
       .post('/media')
+      .set(AUTH)
       .field('title', 'Inline')
       .field('category', 'image')
       .attach('file', JPEG);
